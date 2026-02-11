@@ -1,0 +1,244 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+// User Management
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  password      String
+  name          String
+  avatar        String?
+  role          String    @default("MEMBER")
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  ownedOrganizations Organization[] @relation("OrganizationOwner")
+  memberships        OrganizationMember[]
+  assignedTasks      Task[]         @relation("TaskAssignee")
+  createdTasks       Task[]         @relation("TaskCreator")
+  standupResponses   StandupResponse[]
+  messages           Message[]
+  documents          Document[]
+  aiConversations    AIConversation[]
+}
+
+// Organization/Workspace
+model Organization {
+  id          String   @id @default(uuid())
+  name        String
+  slug        String   @unique
+  description String?
+  logo        String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  owner       User     @relation("OrganizationOwner", fields: [ownerId], references: [id])
+  ownerId     String
+  members     OrganizationMember[]
+  projects    Project[]
+  channels    Channel[]
+}
+
+model OrganizationMember {
+  id             String       @id @default(uuid())
+  role           String       @default("MEMBER")
+  joinedAt       DateTime     @default(now())
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId         String
+
+  @@unique([organizationId, userId])
+}
+
+// Project Management
+model Project {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  color       String   @default("#6366f1")
+  status      String   @default("ACTIVE")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId String
+  sprints        Sprint[]
+  tasks          Task[]
+  standups       Standup[]
+  documents      Document[]
+}
+
+// Sprint Management
+model Sprint {
+  id          String      @id @default(uuid())
+  name        String
+  goal        String?
+  startDate   DateTime
+  endDate     DateTime
+  status      String      @default("PLANNING")
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  // Relations
+  project     Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId   String
+  tasks       Task[]
+}
+
+// Task Management (Kanban)
+model Task {
+  id          String     @id @default(uuid())
+  title       String
+  description String?
+  status      String     @default("TODO")
+  priority    String     @default("MEDIUM")
+  dueDate     DateTime?
+  position    Int        @default(0)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  // Relations
+  project     Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId   String
+  sprint      Sprint?    @relation(fields: [sprintId], references: [id])
+  sprintId    String?
+  assignee    User?      @relation("TaskAssignee", fields: [assigneeId], references: [id])
+  assigneeId  String?
+  creator     User       @relation("TaskCreator", fields: [creatorId], references: [id])
+  creatorId   String
+  labels      TaskLabel[]
+  comments    TaskComment[]
+}
+
+model TaskLabel {
+  id      String @id @default(uuid())
+  name    String
+  color   String @default("#6366f1")
+
+  task    Task   @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  taskId  String
+}
+
+model TaskComment {
+  id        String   @id @default(uuid())
+  content   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  taskId    String
+}
+
+// Standup Management
+model Standup {
+  id          String   @id @default(uuid())
+  date        DateTime @default(now())
+  aiSummary   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId   String
+  responses   StandupResponse[]
+}
+
+model StandupResponse {
+  id           String   @id @default(uuid())
+  yesterday    String
+  today        String
+  blockers     String?
+  mood         Int      @default(3)
+  submittedAt  DateTime @default(now())
+
+  // Relations
+  standup      Standup  @relation(fields: [standupId], references: [id], onDelete: Cascade)
+  standupId    String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId       String
+
+  @@unique([standupId, userId])
+}
+
+// Chat/Communication
+model Channel {
+  id          String      @id @default(uuid())
+  name        String
+  description String?
+  type        String      @default("PUBLIC")
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  // Relations
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId String
+  messages       Message[]
+}
+
+model Message {
+  id        String   @id @default(uuid())
+  content   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  channel   Channel  @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  channelId String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+}
+
+// Documentation
+model Document {
+  id        String   @id @default(uuid())
+  title     String
+  content   String
+  parentId  String?
+  position  Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId String
+  author    User     @relation(fields: [authorId], references: [id])
+  authorId  String
+  parent    Document? @relation("DocumentHierarchy", fields: [parentId], references: [id])
+  children  Document[] @relation("DocumentHierarchy")
+}
+
+// AI Conversations
+model AIConversation {
+  id        String   @id @default(uuid())
+  title     String   @default("New Conversation")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  messages  AIMessage[]
+}
+
+model AIMessage {
+  id             String   @id @default(uuid())
+  role           String
+  content        String
+  isVoice        Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  // Relations
+  conversation   AIConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  conversationId String
+}
